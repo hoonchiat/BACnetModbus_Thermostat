@@ -17,7 +17,7 @@ This is a sibling of the [Matter-over-Thread Thermostat](https://github.com/hoon
 it **reuses that project's pure components unchanged** (control law, SHT40, occupancy, OLED
 UI, i18n) and replaces the Matter/Thread connectivity with the RS-485 fieldbus layer.
 
-> **Status — scaffold (Phase 1 in progress).** The engineering spec is complete
+> **Status — Phase 1 (Modbus RTU) implemented; BACnet MS/TP is Phase 2.** The engineering spec is complete
 > ([`docs/SPECIFICATION.md`](docs/SPECIFICATION.md)) and the project is laid out and
 > host-test-green. **Implemented & host-tested:** the pure register/present-value map
 > (`fieldbus_map`), the shared control/sensing/UI/i18n components, and the Fieldbus settings
