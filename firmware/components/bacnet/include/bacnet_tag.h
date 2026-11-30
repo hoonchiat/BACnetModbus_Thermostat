@@ -41,6 +41,9 @@ int bacnet_encode_character_string(uint8_t *buf, size_t cap, const char *s);
 /* BACnet Status_Flags: {in-alarm, fault, overridden, out-of-service}. */
 int bacnet_encode_status_flags(uint8_t *buf, bool in_alarm, bool fault,
                                bool overridden, bool out_of_service);
+int bacnet_encode_boolean(uint8_t *buf, bool value);
+/* Generic bit string from packed octets (bit 0 = MSB of first octet). */
+int bacnet_encode_bitstring(uint8_t *buf, const uint8_t *octets, int nbits);
 
 /* ---- context-tagged helpers --------------------------------------------- */
 int bacnet_encode_context_unsigned(uint8_t *buf, uint8_t tag_number, uint32_t value);
@@ -50,7 +53,7 @@ int bacnet_encode_closing_tag(uint8_t *buf, uint8_t tag_number);
 /* ---- decoders (return bytes consumed, or -1 on malformed) ---------------- */
 /* Reads a tag octet (+ extended tag/length). For primitives, *len_value_type is
  * the value length; for an opening/closing context tag it is 0 (inspect the raw
- * octet via *is_opening/*is_closing is not returned — callers match tag_number). */
+ * caller distinguishes opening/closing by matching the raw tag octet). */
 int bacnet_decode_tag(const uint8_t *buf, size_t len, uint8_t *tag_number,
                       bool *context, uint32_t *len_value_type);
 int bacnet_decode_unsigned(const uint8_t *buf, size_t len, uint32_t lvt, uint32_t *value);

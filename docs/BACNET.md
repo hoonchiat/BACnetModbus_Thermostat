@@ -3,7 +3,8 @@
 The thermostat is a **BACnet server** on MS/TP, implemented as an **MS/TP Master node** so it
 participates in token passing and answers Who-Is with I-Am (discoverable). Device instance,
 MAC address, Max_Master, and baud are set on the device (Settings → FIELDBUS). MS/TP framing
-is always **8N1**. Present-value get/set and the clamps live in the pure `fieldbus_map`
+is always **8N1**. The Device object reports **Protocol_Version 1 / Protocol_Revision 23** and the Rev-23
+required property set. Present-value get/set and the clamps live in the pure `fieldbus_map`
 component (host-tested).
 
 ## MS/TP parameters
@@ -49,6 +50,21 @@ component (host-tested).
 `Vendor_Identifier` is a development placeholder (0); a real ASHRAE-assigned Vendor ID is
 required for production/interoperability listing.
 
+## Conformance (Protocol_Revision 23)
+
+- Device object reports `protocol-version` = 1, `protocol-revision` = **23**,
+  `segmentation-supported` = no-segmentation, plus the required identity/revision
+  properties and `object-list` / `property-list`.
+- Every object carries its Rev-23 required properties: `object-identifier`, `object-name`,
+  `object-type`, `present-value`, `status-flags`, `event-state`, `out-of-service`,
+  `property-list`, and by type `units` (analog) / `number-of-states` (multistate) /
+  `polarity` (binary).
+- Array access (`object-list`, `property-list`) supports index 0 (count) and element reads.
+- Services advertised in `protocol-services-supported`: ReadProperty, ReadPropertyMultiple,
+  WriteProperty, Who-Is, I-Am — matching what is implemented.
+- Not claimed: segmentation, COV, alarming/events, DCC/RD, time services. A full BTL
+  listing (PICS/EPICS, third-party interop test) is out of scope for this DIY firmware.
+
 ## Implementation & licensing
 
 BACnet MS/TP is implemented **from scratch** on the in-house `bacnet` component (MS/TP
@@ -61,8 +77,9 @@ Build-out order, all atop the tested primitives:
 2. [~] MS/TP master-node FSM (token receive/pass, Poll-For-Master answer, successor
    discovery, request delivery, no-token bootstrap) done + host-tested; retry/abort,
    duplicate-token, and reply-window timing tuned on hardware.
-3. [~] NPDU/APDU parse + service dispatch — Who-Is/I-Am, ReadProperty, WriteProperty done
-   (host-tested); ReadPropertyMultiple, DCC, RD pending.
+3. [x] NPDU/APDU parse + service dispatch — Who-Is/I-Am, ReadProperty, ReadPropertyMultiple,
+   WriteProperty (host-tested). DeviceCommunicationControl / ReinitializeDevice optional,
+   not yet implemented.
 4. [x] Object layer binding the object list above to `fieldbus_map` present-values.
 
 ## Testing

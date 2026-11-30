@@ -1,14 +1,11 @@
 /*
  * bacnet_mstp.c — BACnet MS/TP server over RS-485 (in-house stack).
  *
- * Ties the host-tested pure pieces together on the device:
- *   rs485 bytes -> bacnet_mstp_frame decode -> bacnet_mstp_fsm (master node) ->
- *   actions. Control frames (token/PFM/reply) are emitted directly; data
- *   requests addressed to us are handed to bacnet_apdu (Who-Is/RP/WP), whose
- *   object accessors read/write g_state through fieldbus_map via the hooks.
- *
- * The FSM's timing (silence) is injected from esp_timer here; its logic and the
- * APDU/codec logic are all unit-tested on the host.
+ * rs485 bytes -> bacnet_mstp_frame decode -> bacnet_mstp_fsm (master node) ->
+ * actions. Control frames are emitted directly; data requests addressed to us
+ * go to bacnet_apdu (Who-Is / ReadProperty / ReadPropertyMultiple / WriteProperty,
+ * Protocol_Revision 23), whose object accessors read/write g_state through
+ * fieldbus_map. FSM silence timing is injected from esp_timer.
  */
 #include "bacnet_mstp.h"
 
@@ -24,24 +21,31 @@
 
 #define TAG "bacnet_mstp"
 
-/* Object table: (BACnet type, instance) -> fieldbus_map point, name, writable.
- * Types: Analog Input=0, Analog Value=2, Binary Input=3, Binary Value=5,
- * Multi-state Value=19 (docs/BACNET.md). */
-typedef struct { uint16_t type; uint32_t inst; fb_point_id_t point; bool writable; const char *name; } bac_obj_t;
+/* BACnet engineering units. */
+#define UNIT_DEG_C   62
+#define UNIT_PERCENT 98
+#define UNIT_NONE    95
+
+/* (BACnet type, instance) -> fieldbus_map point, name, writability, units,
+ * number-of-states (multistate). Types: AI=0, AV=2, BI=3, BV=5, MSV=19. */
+typedef struct {
+    uint16_t type; uint32_t inst; fb_point_id_t point;
+    bool writable; const char *name; uint16_t units; uint16_t num_states;
+} bac_obj_t;
 static const bac_obj_t OBJS[] = {
-    {  0, 0, FB_PT_ROOM_TEMP,     false, "ROOM TEMP"     },
-    {  0, 1, FB_PT_HUMIDITY,      false, "HUMIDITY"      },
-    {  2, 0, FB_PT_OCC_HEAT_SP,   true,  "OCC HEAT SP"   },
-    {  2, 1, FB_PT_OCC_COOL_SP,   true,  "OCC COOL SP"   },
-    {  2, 2, FB_PT_UNOCC_HEAT_SP, true,  "UNOCC HEAT SP" },
-    {  2, 3, FB_PT_UNOCC_COOL_SP, true,  "UNOCC COOL SP" },
-    {  2, 4, FB_PT_DEADBAND,      true,  "DEADBAND"      },
-    { 19, 0, FB_PT_SYSTEM_MODE,   true,  "SYSTEM MODE"   },
-    { 19, 1, FB_PT_FAN_SPEED,     true,  "FAN SPEED"     },
-    {  5, 0, FB_PT_OCCUPANCY,     true,  "OCCUPANCY"     },
-    {  3, 0, FB_PT_HEAT_CALL,     false, "HEAT CALL"     },
-    {  3, 1, FB_PT_COOL_CALL,     false, "COOL CALL"     },
-    {  3, 2, FB_PT_FAN_STATUS,    false, "FAN STATUS"    },
+    {  0, 0, FB_PT_ROOM_TEMP,     false, "ROOM TEMP",     UNIT_DEG_C,   0 },
+    {  0, 1, FB_PT_HUMIDITY,      false, "HUMIDITY",      UNIT_PERCENT, 0 },
+    {  2, 0, FB_PT_OCC_HEAT_SP,   true,  "OCC HEAT SP",   UNIT_DEG_C,   0 },
+    {  2, 1, FB_PT_OCC_COOL_SP,   true,  "OCC COOL SP",   UNIT_DEG_C,   0 },
+    {  2, 2, FB_PT_UNOCC_HEAT_SP, true,  "UNOCC HEAT SP", UNIT_DEG_C,   0 },
+    {  2, 3, FB_PT_UNOCC_COOL_SP, true,  "UNOCC COOL SP", UNIT_DEG_C,   0 },
+    {  2, 4, FB_PT_DEADBAND,      true,  "DEADBAND",      UNIT_DEG_C,   0 },
+    { 19, 0, FB_PT_SYSTEM_MODE,   true,  "SYSTEM MODE",   UNIT_NONE,    5 },
+    { 19, 1, FB_PT_FAN_SPEED,     true,  "FAN SPEED",     UNIT_NONE,    4 },
+    {  5, 0, FB_PT_OCCUPANCY,     true,  "OCCUPANCY",     UNIT_NONE,    0 },
+    {  3, 0, FB_PT_HEAT_CALL,     false, "HEAT CALL",     UNIT_NONE,    0 },
+    {  3, 1, FB_PT_COOL_CALL,     false, "COOL CALL",     UNIT_NONE,    0 },
+    {  3, 2, FB_PT_FAN_STATUS,    false, "FAN STATUS",    UNIT_NONE,    0 },
 };
 #define N_OBJS ((int)(sizeof(OBJS) / sizeof(OBJS[0])))
 
@@ -57,12 +61,21 @@ static const bac_obj_t *find_obj(uint16_t t, uint32_t i)
 }
 
 /* ---- bacnet_apdu object accessors, backed by fieldbus_map via the hooks ---- */
-static bool io_info(uint16_t t, uint32_t i, const char **name, bool *writable)
+static uint32_t io_count(void) { return (uint32_t)N_OBJS; }
+static bool io_at(uint32_t idx, uint16_t *type, uint32_t *inst)
+{
+    if (idx >= (uint32_t)N_OBJS) return false;
+    *type = OBJS[idx].type; *inst = OBJS[idx].inst; return true;
+}
+static bool io_info(uint16_t t, uint32_t i, const char **name, bool *writable,
+                    uint16_t *units, uint16_t *num_states)
 {
     const bac_obj_t *o = find_obj(t, i);
     if (!o) return false;
     if (name) *name = o->name;
     if (writable) *writable = o->writable;
+    if (units) *units = o->units;
+    if (num_states) *num_states = o->num_states;
     return true;
 }
 static float io_get(uint16_t t, uint32_t i, bool *valid)
@@ -82,7 +95,7 @@ static int io_set(uint16_t t, uint32_t i, float v)
     if (r == FB_W_RANGE) return 1;
     return 2;
 }
-static const bacnet_object_io_t IO = { io_info, io_get, io_set };
+static const bacnet_object_io_t IO = { io_count, io_at, io_info, io_get, io_set };
 
 static int64_t now_ms(void) { return esp_timer_get_time() / 1000; }
 
@@ -130,26 +143,25 @@ static void mstp_task(void *arg)
         while (fill - consumed >= MSTP_HEADER_LEN) {
             mstp_frame_t f;
             int r = mstp_frame_decode(rx + consumed, fill - consumed, &f);
-            if (r == 0) break;                          /* need more bytes */
-            if (r < 0) { consumed++; continue; }        /* resync past bad byte */
+            if (r == 0) break;
+            if (r < 0) { consumed++; continue; }
             consumed += (size_t)r;
             saw_frame = true;
-
             mstp_action_t act;
             mstp_master_rx(&fsm, &f, &act);
             do_action(&fsm, &act, &dev);
         }
         if (consumed) { memmove(rx, rx + consumed, fill - consumed); fill -= consumed; }
-        if (fill == sizeof(rx)) fill = 0;               /* overflow guard */
+        if (fill == sizeof(rx)) fill = 0;
 
         int64_t t = now_ms();
         if (saw_frame) {
             last_activity = t;
-        } else if (t - last_activity > 500) {           /* no-token bootstrap */
+        } else if (t - last_activity > 500) {
             mstp_action_t act;
             mstp_master_silence(&fsm, (uint32_t)(t - last_activity), &act);
             do_action(&fsm, &act, &dev);
-            last_activity = t;                          /* re-arm */
+            last_activity = t;
         }
     }
 }
@@ -167,8 +179,8 @@ int bacnet_mstp_start(const bacnet_mstp_config_t *cfg, const bacnet_mstp_hooks_t
     };
     if (rs485_init(&rc) != 0) { ESP_LOGE(TAG, "rs485 init failed"); return -1; }
 
-    ESP_LOGI(TAG, "MS/TP server: dev=%lu mac=%u maxmaster=%u uart%d baud=%d (8N1)",
-             (unsigned long)cfg->device_id, cfg->mac, cfg->max_master, cfg->uart_port, cfg->baud);
+    ESP_LOGI(TAG, "MS/TP server (Rev 23): dev=%lu mac=%u uart%d baud=%d (8N1)",
+             (unsigned long)cfg->device_id, cfg->mac, cfg->uart_port, cfg->baud);
 
     if (xTaskCreate(mstp_task, "bacnet_mstp", 4096, NULL, 7, &s_task) != pdPASS)
         return -1;

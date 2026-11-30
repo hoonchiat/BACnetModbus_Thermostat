@@ -108,4 +108,5 @@ data. CI runs the same suite on every push.
 ## License
 
 Apache-2.0 — see [`LICENSE`](LICENSE). `esp-modbus` is Apache-2.0, and the BACnet MS/TP stack
-is implemented **from scratch in-house** (the `bacnet` component) — **no GPL dependency**.
+is implemented **from scratch in-house** (the `bacnet` component, targeting BACnet
+**Protocol_Revision 23**) — **no GPL dependency**.

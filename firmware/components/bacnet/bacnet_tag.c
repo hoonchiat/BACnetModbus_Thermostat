@@ -91,6 +91,23 @@ int bacnet_encode_status_flags(uint8_t *buf, bool in_alarm, bool fault,
     return t + 2;
 }
 
+int bacnet_encode_boolean(uint8_t *buf, bool value)
+{
+    /* application boolean: the length/value field carries the value */
+    buf[0] = (uint8_t)((BACNET_TAG_BOOLEAN << 4) | (value ? 1 : 0));
+    return 1;
+}
+
+int bacnet_encode_bitstring(uint8_t *buf, const uint8_t *octets, int nbits)
+{
+    int nbytes = (nbits + 7) / 8;
+    int unused = nbytes * 8 - nbits;
+    int t = encode_tag(buf, BACNET_TAG_BIT_STRING, false, (uint32_t)(nbytes + 1));
+    buf[t] = (uint8_t)unused;
+    for (int i = 0; i < nbytes; ++i) buf[t + 1 + i] = octets[i];
+    return t + 1 + nbytes;
+}
+
 int bacnet_encode_context_unsigned(uint8_t *buf, uint8_t tag_number, uint32_t value)
 {
     int n = uint_len(value);
