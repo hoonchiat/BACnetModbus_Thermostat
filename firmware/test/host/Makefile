@@ -20,7 +20,7 @@ BAC       := ../../components/bacnet
 all: test
 
 test: test_thermostat_core test_occupancy test_sht4x test_i18n test_ui \
-      test_fieldbus_map test_bacnet_crc test_bacnet_frame test_bacnet_tag
+      test_fieldbus_map test_bacnet_crc test_bacnet_frame test_bacnet_tag test_bacnet_apdu
 	@echo "=== thermostat_core ==="; ./test_thermostat_core
 	@echo "=== occupancy ===";       ./test_occupancy
 	@echo "=== sht4x ===";           ./test_sht4x
@@ -30,6 +30,7 @@ test: test_thermostat_core test_occupancy test_sht4x test_i18n test_ui \
 	@echo "=== bacnet_crc ===";      ./test_bacnet_crc
 	@echo "=== bacnet_frame ===";    ./test_bacnet_frame
 	@echo "=== bacnet_tag ===";      ./test_bacnet_tag
+	@echo "=== bacnet_apdu ===";     ./test_bacnet_apdu
 
 preview: preview_ui
 	./preview_ui
@@ -64,10 +65,13 @@ test_bacnet_frame: test_bacnet_frame.c $(BAC)/bacnet_mstp_frame.c $(BAC)/bacnet_
 test_bacnet_tag: test_bacnet_tag.c $(BAC)/bacnet_tag.c
 	$(CC) $(CFLAGS) $(BAC_INC) $^ -o $@ $(LDLIBS)
 
+test_bacnet_apdu: test_bacnet_apdu.c $(BAC)/bacnet_apdu.c $(BAC)/bacnet_tag.c
+	$(CC) $(CFLAGS) $(BAC_INC) $^ -o $@ $(LDLIBS)
+
 render_screens: render_screens.c ../../components/ui_oled/ui_oled.c ../../components/ui_oled/font5x7.inc $(I18N_SRC)
 	$(CC) -DUI_OLED_HOST $(CFLAGS) $(UI_INC) render_screens.c $(I18N_SRC) -o render_screens $(LDLIBS)
 
 clean:
 	rm -f test_thermostat_core test_occupancy test_sht4x test_i18n test_ui \
-	      test_fieldbus_map test_bacnet_crc test_bacnet_frame test_bacnet_tag \
+	      test_fieldbus_map test_bacnet_crc test_bacnet_frame test_bacnet_tag test_bacnet_apdu \
 	      render_screens preview_ui
