@@ -58,7 +58,9 @@ with no GPL dependency.
 
 Build-out order, all atop the tested primitives:
 1. [x] MS/TP CRCs (`bacnet_crc`), frame codec (`bacnet_mstp_frame`), APDU tags (`bacnet_tag`).
-2. [ ] MS/TP master-node state machine (token passing, Poll-For-Master, reply timing).
+2. [~] MS/TP master-node FSM (token receive/pass, Poll-For-Master answer, successor
+   discovery, request delivery, no-token bootstrap) done + host-tested; retry/abort,
+   duplicate-token, and reply-window timing tuned on hardware.
 3. [~] NPDU/APDU parse + service dispatch — Who-Is/I-Am, ReadProperty, WriteProperty done
    (host-tested); ReadPropertyMultiple, DCC, RD pending.
 4. [x] Object layer binding the object list above to `fieldbus_map` present-values.
