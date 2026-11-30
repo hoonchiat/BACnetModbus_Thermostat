@@ -1,0 +1,31 @@
+# ESP-IDF build output
+firmware/build/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/managed_components/
+firmware/dependencies.lock
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Host unit-test binaries
+firmware/test/host/test_thermostat_core
+firmware/test/host/test_occupancy
+firmware/test/host/test_sht4x
+firmware/test/host/test_i18n
+firmware/test/host/test_ui
+firmware/test/host/test_fieldbus_map
+firmware/test/host/preview_ui
+firmware/test/host/render_screens
+
+# Logs / local
+*.log

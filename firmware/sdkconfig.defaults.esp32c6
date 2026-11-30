@@ -1,0 +1,9 @@
+# ESP32-C6 target defaults for the wired RS-485 fieldbus thermostat.
+#
+# The 802.15.4 (Thread) and BLE radios are UNUSED here; the C6 is kept for parts
+# and pinout commonality with the Matter variant. Wi-Fi/BT/Thread stacks are left
+# disabled (default), which keeps the image small. No radio defaults are enabled.
+
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y
+
+# RS-485 uses a UART; nothing radio-related is required.

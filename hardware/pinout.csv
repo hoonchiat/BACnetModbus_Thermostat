@@ -1,0 +1,20 @@
+Signal,GPIO,Direction,Notes
+I2C_SDA,6,IO,OLED + SHT40 shared I2C bus
+I2C_SCL,7,O,OLED + SHT40 shared I2C bus
+RS485_TX,4,O,UART1 transmit to RS-485 transceiver DI
+RS485_RX,5,I,UART1 receive from RS-485 transceiver RO
+RS485_DE,15,O,"Transceiver DE/RE (driver enable); -1 if auto-direction xcvr"
+ENC_A,10,I,Rotary encoder A/CLK
+ENC_B,11,I,Rotary encoder B/DT
+ENC_SW,2,I,Rotary encoder push switch (active low)
+BTN_PUSH,3,I,Mode/menu push button (active low)
+BTN_FAN,14,I,"Fan-speed button (active low); -1 to omit"
+RELAY_W,18,O,Heat call
+RELAY_Y,19,O,Cool / compressor call
+RELAY_G,20,O,Fan enable
+RELAY_OB,21,O,Reversing valve (heat pump)
+FAN_LOW,-1,O,"Optional multi-speed blower LOW tap"
+FAN_MED,-1,O,"Optional multi-speed blower MED tap"
+FAN_HIGH,-1,O,"Optional multi-speed blower HIGH tap"
+OCCUPANCY,-1,I,"Optional PIR/occupancy sensor"
+RESET_BTN,9,I,Factory-reset (BOOT) long-press

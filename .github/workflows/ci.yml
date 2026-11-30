@@ -1,0 +1,17 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build + run host unit tests
+        run: make -C firmware/test/host test
+      # A full ESP-IDF/ESP-Matter-style device build is intentionally excluded:
+      # the toolchain + esp-modbus/bacnet-stack are large and slow to provision,
+      # so CI gates on the pure logic (control law, SHT40, occupancy, i18n, UI,
+      # and the fieldbus register/present-value map).

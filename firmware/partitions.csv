@@ -1,0 +1,7 @@
+# Partition table for the BACnet/Modbus Thermostat (4 MB flash, single factory app).
+# No Matter 'fctry'/OTA-for-Matter partitions are needed. OTA can be added later
+# (otadata + ota_0/ota_1) if field firmware updates over RS-485/bootloader are wanted.
+# Name,     Type, SubType,  Offset,   Size,    Flags
+nvs,        data, nvs,      0x9000,   0x6000,
+phy_init,   data, phy,      0xf000,   0x1000,
+factory,    app,  factory,  0x10000,  0x180000,
