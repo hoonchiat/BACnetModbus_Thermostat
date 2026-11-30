@@ -279,8 +279,8 @@ no hardware — the same pattern as `thermostat_core`/`sht4x` today.
 
 - ESP‑IDF v5.2+ (same as today).
 - Managed component: `espressif/esp-modbus`.
-- Vendored component: `bacnet-stack` (MS/TP + the object types above), added as a local
-  component with an IDF `CMakeLists.txt` wrapper.
+- In-house `bacnet` component: MS/TP header/data CRCs, frame codec, APDU tag codec, plus the
+  MS/TP master FSM + services + objects (built from scratch; no third-party stack, no GPL).
 - No Thread/Matter components — smaller image, no `fctry`/OTA‑for‑Matter concerns (a plain
   OTA partition layout is still fine).
 
@@ -301,12 +301,9 @@ Either way RS‑485 uses **UART1** and the console stays on UART0.
 ## 13. Licensing ⚠️
 
 - `esp-modbus`: **Apache‑2.0** — compatible with this project's Apache‑2.0 license.
-- `bacnet-stack`: **GPL‑2.0 with a linking exception** (the "eCos" / "GPL + exception" that
-  permits linking the stack into otherwise‑non‑GPL firmware). This generally allows shipping
-  closed or Apache‑licensed firmware linked against it, **but the exception terms must be
-  reviewed and honored** (notably: changes *to the stack itself* remain GPL). Decision
-  needed before vendoring — see open decision 6. (If GPL is unacceptable, alternatives:
-  a cleaner‑licensed MS/TP implementation, or a commercial BACnet stack.)
+- **BACnet MS/TP**: implemented **from scratch** (in-house `bacnet` component) — **Apache‑2.0**,
+  no third-party stack and no GPL. Supersedes the earlier plan to vendor bacnet‑stack;
+  open decision 6 is resolved as *build from scratch*.
 
 ---
 
@@ -335,8 +332,8 @@ Still open (need your input before/early in build):
    writable Modbus holding regs / BACnet AVs?
 5. **Vendor IDs:** placeholder for dev now; do you intend to register an ASHRAE BACnet
    Vendor ID (and Modbus is vendor‑free) for production?
-6. **bacnet‑stack GPL‑with‑exception:** acceptable to vendor, or do you want a different
-   BACnet stack / license?
+6. **BACnet stack:** *resolved — built from scratch in-house (`bacnet` component), Apache‑2.0,
+   no GPL dependency.*
 7. **Protocol/baud change UX:** reboot‑to‑apply (simple, proposed) vs hot re‑init.
 8. **Register map / object instance numbering:** does your BMS or existing point list
    dictate specific addresses/instances I should match instead of the draft above?
@@ -349,7 +346,8 @@ Still open (need your input before/early in build):
 - **Phase 1 — scaffold + Modbus RTU:** new repo, reuse the pure components, `rs485` UART
   layer, `modbus_slave` + register map, Fieldbus UI + NVS + i18n, host tests. (Flashable,
   Modbus‑functional.)
-- **Phase 2 — BACnet MS/TP:** vendor `bacnet-stack`, `bacnet_mstp` datalink, device + object
-  list, Who‑Is/RP/RPM/WP. (Both protocols selectable.)
+- **Phase 2 — BACnet MS/TP (from scratch):** in-house `bacnet` core — MS/TP CRCs, frame codec,
+  APDU tag codec (done, host-tested) — then the `bacnet_mstp` master FSM, service dispatch
+  (Who‑Is/RP/RPM/WP), and object layer. (Both protocols selectable.)
 - **Phase 3 — hardening:** COV, DeviceCommunicationControl, isolation/biasing guidance,
   interop testing (YABE/VTS, mbpoll), owner's guide + point‑list docs, certification notes.

@@ -17,15 +17,15 @@ This is a sibling of the [Matter-over-Thread Thermostat](https://github.com/hoon
 it **reuses that project's pure components unchanged** (control law, SHT40, occupancy, OLED
 UI, i18n) and replaces the Matter/Thread connectivity with the RS-485 fieldbus layer.
 
-> **Status — Phase 1 (Modbus RTU) implemented; BACnet MS/TP is Phase 2.** The engineering spec is complete
-> ([`docs/SPECIFICATION.md`](docs/SPECIFICATION.md)) and the project is laid out and
-> host-test-green. **Implemented & host-tested:** the pure register/present-value map
-> (`fieldbus_map`), the shared control/sensing/UI/i18n components, and the Fieldbus settings
-> UI + NVS config. **Scaffolded (integration points marked `TODO(impl)`):** the RS-485 UART
-> transport, the Modbus RTU slave (esp-modbus), and the BACnet MS/TP server (bacnet-stack,
-> Phase 2). The firmware tree is Matter-free and ready for `idf.py build`; the protocol
-> stacks are wired structurally and get filled in against the installed SDK. See the roadmap
-> in the spec.
+> **Status — Phase 1 (Modbus RTU) done; Phase 2 (BACnet MS/TP) in progress.** The engineering
+> spec is complete ([`docs/SPECIFICATION.md`](docs/SPECIFICATION.md)) and the project is
+> host-test-green (9 suites). **Implemented & host-tested:** the pure register/present-value
+> map (`fieldbus_map`); the **BACnet MS/TP byte core** (`bacnet`: MS/TP header/data CRCs, frame
+> codec, APDU tag codec); and the shared control/sensing/UI/i18n components + Fieldbus settings
+> UI + NVS. **Implemented (pending an on-device `idf.py build`):** the RS-485 transport
+> (`rs485`) and the **Modbus RTU slave** (`modbus_slave`, esp-modbus 1.x) wired to
+> `fieldbus_map`. **In progress (`TODO`):** the BACnet MS/TP master FSM, service dispatch, and
+> object layer (`bacnet_mstp`), built on the tested core. Matter-free and ready for `idf.py build`.
 
 ---
 
@@ -72,8 +72,9 @@ BACnet-Modbus-Thermostat/
         ├── ui_oled/ i18n/     # OLED screens + EN/FR/ES/DE catalog (reused)
         ├── fieldbus_map/      # PURE register/present-value <-> state map (new, host-tested)
         ├── rs485/             # RS-485 half-duplex UART transport (new)
-        ├── modbus_slave/      # Modbus RTU slave over esp-modbus (new)
-        └── bacnet_mstp/       # BACnet MS/TP server over bacnet-stack (new, Phase 2)
+        ├── modbus_slave/      # Modbus RTU slave over esp-modbus 1.x (new)
+        ├── bacnet/            # PURE BACnet MS/TP CRCs + frame + APDU tags (new, host-tested)
+        └── bacnet_mstp/       # BACnet MS/TP server, in-house bacnet core (new, Phase 2)
 ```
 
 ## Quick start (firmware)
@@ -88,8 +89,8 @@ idf.py build flash monitor
 ```
 
 The Modbus RTU slave uses the `espressif/esp-modbus` managed component (pulled automatically).
-BACnet MS/TP vendors `bacnet-stack` as a local component in Phase 2 — see
-[`docs/BACNET.md`](docs/BACNET.md) and the ⚠️ licensing note below.
+BACnet MS/TP is implemented from scratch on the in-house `bacnet` component (no third-party
+stack) — see [`docs/BACNET.md`](docs/BACNET.md).
 
 ## Development & testing
 
@@ -106,6 +107,5 @@ data. CI runs the same suite on every push.
 
 ## License
 
-Apache-2.0 — see [`LICENSE`](LICENSE). `esp-modbus` is Apache-2.0.
-⚠️ **`bacnet-stack` is GPL-2.0-with-linking-exception** (Phase 2); review the exception terms
-before vendoring — see [`docs/BACNET.md`](docs/BACNET.md) and spec §13.
+Apache-2.0 — see [`LICENSE`](LICENSE). `esp-modbus` is Apache-2.0, and the BACnet MS/TP stack
+is implemented **from scratch in-house** (the `bacnet` component) — **no GPL dependency**.

@@ -49,13 +49,18 @@ component (host-tested).
 `Vendor_Identifier` is a development placeholder (0); a real ASHRAE-assigned Vendor ID is
 required for production/interoperability listing.
 
-## Stack & licensing ⚠️
+## Implementation & licensing
 
-BACnet MS/TP is built on **bacnet-stack** (Steve Karg), vendored as a local ESP-IDF component
-in Phase 2. It is licensed **GPL-2.0 with a linking exception** that permits linking the stack
-into otherwise-non-GPL firmware — but the exception terms must be reviewed and honored
-(modifications to the stack itself remain GPL). This project is Apache-2.0; confirm the
-exception is acceptable before vendoring, or substitute a different BACnet stack.
+BACnet MS/TP is implemented **from scratch** on the in-house `bacnet` component (MS/TP
+header/data CRCs, frame codec, and APDU tag codec — all pure and host-tested) plus the
+`rs485` transport. There is **no third-party BACnet stack**, so the project stays **Apache-2.0**
+with no GPL dependency.
+
+Build-out order, all atop the tested primitives:
+1. [x] MS/TP CRCs (`bacnet_crc`), frame codec (`bacnet_mstp_frame`), APDU tags (`bacnet_tag`).
+2. [ ] MS/TP master-node state machine (token passing, Poll-For-Master, reply timing).
+3. [ ] NPDU/APDU parse + service dispatch (Who-Is/I-Am, RP, RPM, WP, DCC, RD).
+4. [ ] Object layer binding the list above to `fieldbus_map` present-values.
 
 ## Testing
 

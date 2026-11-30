@@ -24,6 +24,9 @@ firmware/test/host/test_sht4x
 firmware/test/host/test_i18n
 firmware/test/host/test_ui
 firmware/test/host/test_fieldbus_map
+firmware/test/host/test_bacnet_crc
+firmware/test/host/test_bacnet_frame
+firmware/test/host/test_bacnet_tag
 firmware/test/host/preview_ui
 firmware/test/host/render_screens
 
