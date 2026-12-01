@@ -1,7 +1,7 @@
 # Managed component dependencies (pulled by the IDF Component Manager on first build).
 dependencies:
   # SSD1306/SH1106 panel driver on top of esp_lcd (shared with the Matter variant).
-  espressif/esp_lcd_ssd1306: "^1.0.0"
+  espressif/esp_lcd_ssd1306: "*"   # latest published (registry has no 1.x matching ^1.0.0)
   # Modbus RTU slave stack (Apache-2.0).
   espressif/esp-modbus: "^1.0.0"
   # NOTE: BACnet MS/TP is implemented from scratch (in-house `bacnet` component) —
