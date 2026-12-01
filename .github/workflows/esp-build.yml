@@ -1,0 +1,22 @@
+name: ESP-IDF build
+
+# Compiles the actual ESP32-C6 firmware in the cloud (no board needed), so the
+# device build is validated on every push — not just the host unit tests in
+# ci.yml. The IDF Component Manager pulls the managed components
+# (espressif/esp_lcd_ssd1306, espressif/esp-modbus) during the build.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build firmware (ESP-IDF, esp32c6)
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: release-v5.4
+          target: esp32c6
+          path: firmware

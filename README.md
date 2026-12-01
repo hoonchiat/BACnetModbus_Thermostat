@@ -1,6 +1,7 @@
 # BACnet/Modbus Thermostat (ESP32-C6)
 
-[![CI](https://github.com/hoonchiat/BACnet-Modbus-Thermostat/actions/workflows/ci.yml/badge.svg)](https://github.com/hoonchiat/BACnet-Modbus-Thermostat/actions/workflows/ci.yml)
+[![CI](https://github.com/hoonchiat/BACnetModbus_Thermostat/actions/workflows/ci.yml/badge.svg)](https://github.com/hoonchiat/BACnetModbus_Thermostat/actions/workflows/ci.yml)
+[![ESP-IDF build](https://github.com/hoonchiat/BACnetModbus_Thermostat/actions/workflows/esp-build.yml/badge.svg)](https://github.com/hoonchiat/BACnetModbus_Thermostat/actions/workflows/esp-build.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
 A wired, DIY-friendly **commercial/light-commercial BAS thermostat** built on the
