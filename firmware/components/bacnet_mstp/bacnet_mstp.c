@@ -3,9 +3,10 @@
  *
  * rs485 bytes -> bacnet_mstp_frame decode -> bacnet_mstp_fsm (master node) ->
  * actions. Control frames are emitted directly; data requests addressed to us
- * go to bacnet_apdu (Who-Is / ReadProperty / ReadPropertyMultiple / WriteProperty,
- * Protocol_Revision 23), whose object accessors read/write g_state through
- * fieldbus_map. FSM silence timing is injected from esp_timer.
+ * go to bacnet_apdu (Who-Is / RP / RPM / WP / DCC / RD, Protocol_Revision 23),
+ * whose object accessors read/write g_state through fieldbus_map. The runtime
+ * holds DeviceCommunicationControl state and the ReinitializeDevice restart
+ * request; FSM silence timing is injected from esp_timer.
  */
 #include "bacnet_mstp.h"
 
@@ -13,6 +14,7 @@
 #include "freertos/task.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "esp_system.h"
 #include <string.h>
 
 #include "bacnet_mstp_frame.h"
@@ -26,8 +28,6 @@
 #define UNIT_PERCENT 98
 #define UNIT_NONE    95
 
-/* (BACnet type, instance) -> fieldbus_map point, name, writability, units,
- * number-of-states (multistate). Types: AI=0, AV=2, BI=3, BV=5, MSV=19. */
 typedef struct {
     uint16_t type; uint32_t inst; fb_point_id_t point;
     bool writable; const char *name; uint16_t units; uint16_t num_states;
@@ -100,7 +100,7 @@ static const bacnet_object_io_t IO = { io_count, io_at, io_info, io_get, io_set 
 static int64_t now_ms(void) { return esp_timer_get_time() / 1000; }
 
 static void do_action(const mstp_master_t *fsm, const mstp_action_t *a,
-                      const bacnet_device_info_t *dev)
+                      const bacnet_device_info_t *dev, bacnet_runtime_t *rt)
 {
     uint8_t fr[520];
     if (a->kind == MSTP_ACT_SEND_FRAME) {
@@ -108,7 +108,7 @@ static void do_action(const mstp_master_t *fsm, const mstp_action_t *a,
         if (fl > 0) rs485_write(fr, (size_t)fl);
     } else if (a->kind == MSTP_ACT_ANSWER_REQUEST && a->req_len) {
         uint8_t resp[480];
-        int rn = bacnet_apdu_process(a->req, a->req_len, dev, &IO, resp, sizeof resp);
+        int rn = bacnet_apdu_process(a->req, a->req_len, dev, &IO, rt, resp, sizeof resp);
         if (rn > 0) {
             int fl = mstp_frame_encode(fr, sizeof fr,
                          MSTP_FRAME_BACNET_DATA_NOT_EXPECTING_REPLY,
@@ -127,12 +127,14 @@ static void mstp_task(void *arg)
         .vendor_id = 0,            /* dev placeholder — see docs/BACNET.md */
         .max_apdu = 480,
     };
+    bacnet_runtime_t rt = {0};
     mstp_master_t fsm;
     mstp_master_init(&fsm, s_cfg.mac, s_cfg.max_master);
 
     uint8_t rx[512];
     size_t fill = 0;
     int64_t last_activity = now_ms();
+    int64_t last_sec = last_activity;
 
     for (;;) {
         int got = rs485_read(rx + fill, sizeof(rx) - fill, 50);
@@ -149,19 +151,31 @@ static void mstp_task(void *arg)
             saw_frame = true;
             mstp_action_t act;
             mstp_master_rx(&fsm, &f, &act);
-            do_action(&fsm, &act, &dev);
+            do_action(&fsm, &act, &dev, &rt);
+            if (rt.reinit_request) {           /* ReinitializeDevice cold/warm */
+                ESP_LOGW(TAG, "ReinitializeDevice -> restart");
+                vTaskDelay(pdMS_TO_TICKS(50)); /* let the SimpleACK flush */
+                esp_restart();
+            }
         }
         if (consumed) { memmove(rx, rx + consumed, fill - consumed); fill -= consumed; }
         if (fill == sizeof(rx)) fill = 0;
 
         int64_t t = now_ms();
+        /* DeviceCommunicationControl timed re-enable */
+        if (rt.comms_state != BACNET_COMMS_ENABLED && rt.comms_timer_s && t - last_sec >= 1000) {
+            last_sec = t;
+            if (--rt.comms_timer_s == 0) {
+                rt.comms_state = BACNET_COMMS_ENABLED;
+                ESP_LOGI(TAG, "communication re-enabled (timer expired)");
+            }
+        }
         if (saw_frame) {
             last_activity = t;
-        } else if (t - last_activity > 500) {
+        } else {
             mstp_action_t act;
             mstp_master_silence(&fsm, (uint32_t)(t - last_activity), &act);
-            do_action(&fsm, &act, &dev);
-            last_activity = t;
+            if (act.kind != MSTP_ACT_NONE) { do_action(&fsm, &act, &dev, &rt); last_activity = t; }
         }
     }
 }

@@ -29,6 +29,8 @@
 #define SVC_READ_PROPERTY    12
 #define SVC_READ_PROP_MULT   14
 #define SVC_WRITE_PROPERTY   15
+#define SVC_DCC              17   /* DeviceCommunicationControl */
+#define SVC_RD               20   /* ReinitializeDevice         */
 
 /* Property identifiers (clause 21). */
 #define PROP_APP_SW_VERSION   12
@@ -70,6 +72,10 @@
 #define ECODE_WRITE_ACCESS_DENIED 40
 #define ECODE_INVALID_ARRAY_INDEX 42
 #define REJECT_UNRECOGNIZED_SERVICE 9
+#define ECLASS_DEVICE   0
+#define ECLASS_SERVICES 5
+#define ECODE_OTHER 0
+#define ECODE_OPT_NOT_SUPPORTED 45
 
 #define SEGMENTATION_NONE 3
 #define OPENING_TAG(n) (uint8_t)(((n) << 4) | 0x0E)
@@ -178,7 +184,8 @@ static int encode_object_property(uint8_t *v, uint16_t otype, uint32_t oinst,
         case PROP_APDU_RETRIES:    return bacnet_encode_unsigned(v, 3);
         case PROP_PROTO_SERVICES: {
             uint8_t b[5] = {0};        /* 40-bit BACnetServicesSupported */
-            set_bit(b, 12); set_bit(b, 14); set_bit(b, 15); set_bit(b, 26); set_bit(b, 34);
+            set_bit(b, 12); set_bit(b, 14); set_bit(b, 15); set_bit(b, 17);
+            set_bit(b, 20); set_bit(b, 26); set_bit(b, 34);
             return bacnet_encode_bitstring(v, b, 40);
         }
         case PROP_PROTO_OBJ_TYPES: {
@@ -413,9 +420,46 @@ static int handle_write_property(const uint8_t *p, int rem, uint8_t invoke,
     return n;
 }
 
+static int handle_dcc(const uint8_t *p, int rem, uint8_t invoke,
+                      bacnet_runtime_t *rt, uint8_t *out)
+{
+    uint32_t duration = 0; int32_t endis = -1;
+    while (rem > 0) {
+        uint8_t tn; bool ctx; uint32_t lvt;
+        int c = bacnet_decode_tag(p, rem, &tn, &ctx, &lvt);
+        if (c <= 0 || !ctx) break;
+        if (tn == 0) { bacnet_decode_unsigned(p + c, rem - c, lvt, &duration); }
+        else if (tn == 1) { uint32_t e = 0; bacnet_decode_unsigned(p + c, rem - c, lvt, &e); endis = (int32_t)e; }
+        /* tn == 2 (password) accepted without a configured password */
+        p += c + lvt; rem -= c + lvt;
+    }
+    if (endis < 0 || endis > 2)
+        return error_pdu(out, SVC_DCC, invoke, ECLASS_SERVICES, ECODE_OTHER);
+    if (rt) { rt->comms_state = (int)endis; rt->comms_timer_s = duration * 60; }
+    int n = put_npdu(out);
+    out[n++] = PDU_SIMPLE_ACK; out[n++] = invoke; out[n++] = SVC_DCC;
+    return n;
+}
+
+static int handle_rd(const uint8_t *p, int rem, uint8_t invoke,
+                     bacnet_runtime_t *rt, uint8_t *out)
+{
+    uint8_t tn; bool ctx; uint32_t lvt, state = 0xFFFF;
+    int c = bacnet_decode_tag(p, rem, &tn, &ctx, &lvt);
+    if (c > 0 && ctx && tn == 0) bacnet_decode_unsigned(p + c, rem - c, lvt, &state);
+    if (state == 0 || state == 1) {   /* coldstart / warmstart */
+        if (rt) rt->reinit_request = true;
+        int n = put_npdu(out);
+        out[n++] = PDU_SIMPLE_ACK; out[n++] = invoke; out[n++] = SVC_RD;
+        return n;
+    }
+    return error_pdu(out, SVC_RD, invoke, ECLASS_DEVICE, ECODE_OPT_NOT_SUPPORTED);
+}
+
 int bacnet_apdu_process(const uint8_t *in, uint16_t in_len,
                         const bacnet_device_info_t *dev,
                         const bacnet_object_io_t *io,
+                        bacnet_runtime_t *rt,
                         uint8_t *out, uint16_t out_cap)
 {
     int off = npdu_apdu_offset(in, in_len);
@@ -424,9 +468,11 @@ int bacnet_apdu_process(const uint8_t *in, uint16_t in_len,
     int aplen = in_len - off;
     if (aplen < 2) return 0;
     uint8_t pdu = (uint8_t)(ap[0] & 0xF0);
+    int comms = rt ? rt->comms_state : BACNET_COMMS_ENABLED;
 
     if (pdu == PDU_UNCONFIRMED) {
         if (ap[1] != SVC_WHO_IS) return 0;
+        if (comms != BACNET_COMMS_ENABLED) return 0;  /* I-Am is initiation */
         const uint8_t *p = ap + 2; int rem = aplen - 2;
         if (rem > 0) {                      /* optional device-instance range */
             uint8_t tn; bool ctx; uint32_t lvt, lo = 0, hi = 0;
@@ -451,6 +497,10 @@ int bacnet_apdu_process(const uint8_t *in, uint16_t in_len,
         if (aplen < 4) return 0;
         uint8_t invoke = ap[2], svc = ap[3];
         const uint8_t *p = ap + 4; int rem = aplen - 4;
+        if (comms == BACNET_COMMS_DISABLED && svc != SVC_DCC && svc != SVC_RD)
+            return 0;   /* communication disabled: answer only DCC / RD */
+        if (svc == SVC_DCC) return handle_dcc(p, rem, invoke, rt, out);
+        if (svc == SVC_RD)  return handle_rd(p, rem, invoke, rt, out);
         if (svc == SVC_READ_PROPERTY)
             return handle_read_property(p, rem, invoke, dev, io, out, out_cap);
         if (svc == SVC_READ_PROP_MULT)

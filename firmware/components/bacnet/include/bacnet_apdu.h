@@ -57,11 +57,22 @@ typedef struct {
     uint16_t    max_apdu;      /* e.g. 480 */
 } bacnet_device_info_t;
 
+/* Communication-control state carried across requests (owned by the caller).
+ * comms_state: 0 enabled, 1 disabled, 2 disable-initiation. reinit_request is
+ * set true when an accepted ReinitializeDevice asks for a (cold/warm) restart. */
+enum { BACNET_COMMS_ENABLED = 0, BACNET_COMMS_DISABLED = 1, BACNET_COMMS_DISABLE_INITIATION = 2 };
+typedef struct {
+    int      comms_state;
+    uint32_t comms_timer_s;   /* remaining disable time; 0 = indefinite */
+    bool     reinit_request;
+} bacnet_runtime_t;
+
 /* Process one NPDU+APDU payload. Returns the response payload length written to
  * `out` (NPDU+APDU), or 0 when no response is warranted. */
 int bacnet_apdu_process(const uint8_t *in, uint16_t in_len,
                         const bacnet_device_info_t *dev,
                         const bacnet_object_io_t *io,
+                        bacnet_runtime_t *rt,
                         uint8_t *out, uint16_t out_cap);
 
 #ifdef __cplusplus

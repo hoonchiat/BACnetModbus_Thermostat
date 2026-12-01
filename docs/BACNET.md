@@ -61,8 +61,10 @@ required for production/interoperability listing.
   `polarity` (binary).
 - Array access (`object-list`, `property-list`) supports index 0 (count) and element reads.
 - Services advertised in `protocol-services-supported`: ReadProperty, ReadPropertyMultiple,
-  WriteProperty, Who-Is, I-Am — matching what is implemented.
-- Not claimed: segmentation, COV, alarming/events, DCC/RD, time services. A full BTL
+  WriteProperty, DeviceCommunicationControl, ReinitializeDevice, Who-Is, I-Am — matching
+  what is implemented. DCC disables/re-enables communication (with optional timed re-enable);
+  ReinitializeDevice cold/warm restarts the device.
+- Not claimed: segmentation, COV, alarming/events, time services, backup/restore. A full BTL
   listing (PICS/EPICS, third-party interop test) is out of scope for this DIY firmware.
 
 ## Implementation & licensing
@@ -75,11 +77,10 @@ with no GPL dependency.
 Build-out order, all atop the tested primitives:
 1. [x] MS/TP CRCs (`bacnet_crc`), frame codec (`bacnet_mstp_frame`), APDU tags (`bacnet_tag`).
 2. [~] MS/TP master-node FSM (token receive/pass, Poll-For-Master answer, successor
-   discovery, request delivery, no-token bootstrap) done + host-tested; retry/abort,
-   duplicate-token, and reply-window timing tuned on hardware.
+   discovery, no-token bootstrap, usage-timeout re-poll, sole-master sweep) done +
+   host-tested; duplicate-token handling and exact reply-window timing tuned on hardware.
 3. [x] NPDU/APDU parse + service dispatch — Who-Is/I-Am, ReadProperty, ReadPropertyMultiple,
-   WriteProperty (host-tested). DeviceCommunicationControl / ReinitializeDevice optional,
-   not yet implemented.
+   WriteProperty, DeviceCommunicationControl, ReinitializeDevice (host-tested).
 4. [x] Object layer binding the object list above to `fieldbus_map` present-values.
 
 ## Testing
