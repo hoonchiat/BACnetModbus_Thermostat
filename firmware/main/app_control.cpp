@@ -679,8 +679,9 @@ void app_control_start(void)
      * created here, before the tasks, so both can add their device to it. */
     i2c_master_bus_config_t bus_cfg = {
         .i2c_port = 0,
-        .sda_io_num = CONFIG_THERMO_PIN_I2C_SDA,
-        .scl_io_num = CONFIG_THERMO_PIN_I2C_SCL,
+        /* C++: sda/scl_io_num are gpio_num_t; the CONFIG_ macros are plain int. */
+        .sda_io_num = (gpio_num_t)CONFIG_THERMO_PIN_I2C_SDA,
+        .scl_io_num = (gpio_num_t)CONFIG_THERMO_PIN_I2C_SCL,
         .clk_source = I2C_CLK_SRC_DEFAULT,
         /* C++ forbids nested member designators (.flags.x); brace the sub-struct. */
         .flags = { .enable_internal_pullup = true },
