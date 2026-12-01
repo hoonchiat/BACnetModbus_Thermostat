@@ -662,7 +662,7 @@ static void ui_task(void *arg)
 
         /* Redraw at ~10 Hz. */
         if (now_ms() - last_render >= 100) {
-            ui_model_t m = {0};
+            ui_model_t m = {};   /* C++: first member is an enum; {} zero-inits all */
             build_model(&m);
             ui_oled_render(&m);
             last_render = now_ms();
@@ -682,7 +682,8 @@ void app_control_start(void)
         .sda_io_num = CONFIG_THERMO_PIN_I2C_SDA,
         .scl_io_num = CONFIG_THERMO_PIN_I2C_SCL,
         .clk_source = I2C_CLK_SRC_DEFAULT,
-        .flags.enable_internal_pullup = true,
+        /* C++ forbids nested member designators (.flags.x); brace the sub-struct. */
+        .flags = { .enable_internal_pullup = true },
     };
     if (i2c_new_master_bus(&bus_cfg, &s_i2c_bus) != ESP_OK) {
         ESP_LOGE(TAG, "shared I2C bus init failed");
