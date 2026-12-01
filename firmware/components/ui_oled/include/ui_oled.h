@@ -1,8 +1,9 @@
 /*
  * ui_oled — SSD1306/SH1106 screen manager for the thermostat.
  *
- * Brings up the panel over I2C (via the esp_lcd_ssd1306 managed component) and
- * renders the screens described in docs/UI.md from a single view-model struct.
+ * Brings up the panel over I2C (driving the SSD1306/SH1106 directly over the
+ * built-in esp_lcd panel-IO) and renders the screens described in docs/UI.md
+ * from a single view-model struct.
  *
  * Panel bring-up + the monochrome framebuffer + primitive drawing are provided.
  * Glyph/large-digit rendering is the documented integration point (bring your

@@ -1,8 +1,9 @@
 /*
  * ui_oled.c — panel bring-up + framebuffer + primitives + screen rendering.
  *
- * Panel init uses the ESP-IDF new I2C master driver and the esp_lcd_ssd1306
- * managed component. The framebuffer is a 1bpp, page-addressed buffer matching
+ * Panel init uses the ESP-IDF new I2C master driver and drives the SSD1306 /
+ * SH1106 directly over the built-in esp_lcd I2C panel-IO (no managed panel
+ * component). The framebuffer is a 1bpp, page-addressed buffer matching
  * SSD1306/SH1106 layout (each byte = 8 vertical pixels of one column/page).
  * Text is drawn with the built-in 5x7 font (font5x7.inc).
  *
@@ -23,16 +24,13 @@ typedef int esp_err_t;
 #define ESP_ERR_INVALID_ARG 1
 typedef void *i2c_master_bus_handle_t;
 typedef void *esp_lcd_panel_io_handle_t;
-typedef void *esp_lcd_panel_handle_t;
 #define ESP_LOGI(...) ((void)0)
 #define ESP_LOGW(...) ((void)0)
 #define ESP_LOGE(...) ((void)0)
 #else
 #include "esp_log.h"
 #include "driver/i2c_master.h"
-#include "esp_lcd_panel_io.h"
-#include "esp_lcd_panel_ops.h"
-#include "esp_lcd_panel_ssd1306.h"
+#include "esp_lcd_panel_io.h"   /* built-in; SSD1306/SH1106 driven directly (no managed component) */
 #endif
 
 #define TAG "ui_oled"
@@ -41,8 +39,7 @@ typedef void *esp_lcd_panel_handle_t;
 static struct {
     ui_oled_config_t cfg;
     i2c_master_bus_handle_t bus;
-    esp_lcd_panel_io_handle_t io;
-    esp_lcd_panel_handle_t panel;
+    esp_lcd_panel_io_handle_t io;   /* SSD1306/SH1106 driven directly over panel-IO */
     uint8_t fb[FB_MAX];
     uint32_t tick;          /* increments per render, drives the fan animation */
     bool ready;
@@ -80,12 +77,45 @@ static void fb_fill_rect(int x, int y, int w, int h, bool on)
             fb_pixel(x + i, y + j, on);
 }
 
+#ifndef UI_OLED_HOST
+/* One command byte to the panel: control byte 0x00 (Co=0, D/C#=0) then the
+ * opcode, via panel-IO param path. `esp_lcd_panel_io_tx_param(io, cmd, ...)`
+ * already prepends the 0x00 control byte, so pass the opcode as `cmd`. */
+static inline void oled_cmd1(uint8_t c)
+{
+    esp_lcd_panel_io_tx_param(s.io, c, NULL, 0);
+}
+static inline void oled_cmd(uint8_t c, const uint8_t *data, size_t n)
+{
+    esp_lcd_panel_io_tx_param(s.io, c, data, n);
+}
+#endif
+
 static void fb_flush(void)
 {
     if (!s.ready) return;
 #ifndef UI_OLED_HOST
-    /* esp_lcd expects a bitmap covering the region; push the whole frame. */
-    esp_lcd_panel_draw_bitmap(s.panel, 0, 0, s.cfg.width, s.cfg.height, s.fb);
+    /* panel-IO (dc_bit_offset=6) prepends the control byte itself: 0x00 for a
+     * tx_param (command) and 0x40 for a tx_color (data), so tx_color's opcode
+     * is -1 (stream data only, no leading command). */
+    int pages = (s.cfg.height + 7) / 8;
+    if (s.cfg.sh1106) {
+        /* SH1106 has no horizontal auto-increment and a 132-col RAM offset of
+         * 2 for a 128-wide glass; push one page at a time. */
+        for (int pg = 0; pg < pages; ++pg) {
+            oled_cmd1(0xB0 | pg);              /* page address */
+            oled_cmd1(0x00 | (2 & 0x0F));      /* lower col nibble = 2 */
+            oled_cmd1(0x10 | (2 >> 4));        /* higher col nibble = 0 */
+            esp_lcd_panel_io_tx_color(s.io, -1, &s.fb[pg * s.cfg.width], s.cfg.width);
+        }
+    } else {
+        /* SSD1306 horizontal addressing: set the full window then stream. */
+        uint8_t col[2] = { 0, (uint8_t)(s.cfg.width - 1) };
+        uint8_t pg[2]  = { 0, (uint8_t)(pages - 1) };
+        oled_cmd(0x21, col, 2);                /* column start/end */
+        oled_cmd(0x22, pg, 2);                 /* page start/end */
+        esp_lcd_panel_io_tx_color(s.io, -1, s.fb, (size_t)s.cfg.width * pages);
+    }
 #endif
 }
 
@@ -490,20 +520,30 @@ int ui_oled_init(const ui_oled_config_t *cfg)
     err = esp_lcd_new_panel_io_i2c(s.bus, &io_cfg, &s.io);
     if (err != ESP_OK) { ESP_LOGE(TAG, "panel io: %s", esp_err_to_name(err)); return err; }
 
-    esp_lcd_panel_ssd1306_config_t ssd_cfg = { .height = (uint8_t)s.cfg.height };
-    esp_lcd_panel_dev_config_t panel_cfg = {
-        .bits_per_pixel = 1,
-        .reset_gpio_num = -1,
-        .vendor_config = &ssd_cfg,
-    };
-    /* Note: for SH1106 use the SH1106 constructor from the same component. */
-    err = esp_lcd_new_panel_ssd1306(s.io, &panel_cfg, &s.panel);
-    if (err != ESP_OK) { ESP_LOGE(TAG, "panel: %s", esp_err_to_name(err)); return err; }
-
-    esp_lcd_panel_reset(s.panel);
-    esp_lcd_panel_init(s.panel);
-    esp_lcd_panel_disp_on_off(s.panel, true);
-    s.ready = true;
+    /* Direct SSD1306 / SH1106 power-on sequence over the panel-IO command path
+     * (datasheet init; no managed panel driver). oled_cmd1 is safe now that
+     * s.io is created. */
+    s.ready = true;                 /* enables oled_cmd1/fb_flush below */
+    oled_cmd1(0xAE);                                    /* display off */
+    oled_cmd1(0xD5); oled_cmd1(0x80);                   /* clock divide / osc freq */
+    oled_cmd1(0xA8); oled_cmd1((uint8_t)(s.cfg.height - 1)); /* multiplex ratio */
+    oled_cmd1(0xD3); oled_cmd1(0x00);                   /* display offset = 0 */
+    oled_cmd1(0x40);                                    /* start line = 0 */
+    if (s.cfg.sh1106) {
+        oled_cmd1(0xAD); oled_cmd1(0x8B);               /* SH1106 DC-DC converter on */
+    } else {
+        oled_cmd1(0x8D); oled_cmd1(0x14);               /* SSD1306 charge pump on */
+        oled_cmd1(0x20); oled_cmd1(0x00);               /* horizontal addressing mode */
+    }
+    oled_cmd1(0xA1);                                    /* segment remap (SEG0 = col 127) */
+    oled_cmd1(0xC8);                                    /* COM scan direction remapped */
+    oled_cmd1(0xDA); oled_cmd1(s.cfg.height == 64 ? 0x12 : 0x02); /* COM pins config */
+    oled_cmd1(0x81); oled_cmd1(0xCF);                   /* contrast */
+    oled_cmd1(0xD9); oled_cmd1(0xF1);                   /* pre-charge period */
+    oled_cmd1(0xDB); oled_cmd1(0x40);                   /* VCOMH deselect level */
+    oled_cmd1(0xA4);                                    /* output follows RAM */
+    oled_cmd1(0xA6);                                    /* normal (non-inverted) */
+    oled_cmd1(0xAF);                                    /* display on */
 
     fb_clear();
     fb_flush();

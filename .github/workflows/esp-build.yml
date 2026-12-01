@@ -2,8 +2,8 @@ name: ESP-IDF build
 
 # Compiles the actual ESP32-C6 firmware in the cloud (no board needed), so the
 # device build is validated on every push — not just the host unit tests in
-# ci.yml. The IDF Component Manager pulls the managed components
-# (espressif/esp_lcd_ssd1306, espressif/esp-modbus) during the build.
+# ci.yml. The IDF Component Manager pulls the managed component
+# (espressif/esp-modbus) during the build; the OLED is driven directly.
 
 on:
   push:
